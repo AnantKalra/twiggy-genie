@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy Genie</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- ============ Sign in ============ -->
+  <section id="auth" class="auth hidden">
+    <div class="card auth-card">
+      <h1>Twiggy <span class="accent">Genie</span></h1>
+      <p class="muted">Order food by chatting. Your diet and allergies are always respected.</p>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="demo">Quick demo</button>
+        <button class="tab" data-tab="login">Log in</button>
+        <button class="tab" data-tab="signup">Sign up</button>
+      </div>
+
+      <form id="form-demo" class="form">
+        <p class="muted small">Creates a fresh test user with this profile, no password needed.</p>
+        <div class="profile-fields"></div>
+        <button class="btn primary" type="submit">Start chatting</button>
+      </form>
+
+      <form id="form-login" class="form hidden">
+        <label>Email <input name="email" type="email" required></label>
+        <label>Password <input name="password" type="password" required></label>
+        <button class="btn primary" type="submit">Log in</button>
+      </form>
+
+      <form id="form-signup" class="form hidden">
+        <label>Name <input name="name"></label>
+        <label>Email <input name="email" type="email" required></label>
+        <label>Password <input name="password" type="password" minlength="6" required></label>
+        <label>Address <input name="address" placeholder="Flat, street, area"></label>
+        <div class="profile-fields"></div>
+        <button class="btn primary" type="submit">Create account</button>
+      </form>
+      <p id="auth-error" class="error"></p>
+    </div>
+  </section>
+
+  <!-- ============ App ============ -->
+  <section id="app" class="app hidden">
+    <header class="topbar">
+      <div class="brand">Twiggy <span class="accent">Genie</span></div>
+      <div id="profile-pill" class="pill"></div>
+      <div class="topbar-actions">
+        <button id="btn-reset" class="btn ghost">New chat</button>
+        <button id="btn-logout" class="btn ghost">Log out</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <div class="chat card">
+        <div id="messages" class="messages"></div>
+        <div id="suggestions" class="suggestions"></div>
+        <form id="chat-form" class="composer">
+          <input id="chat-input" autocomplete="off" placeholder="e.g. something spicy under ₹300 in 30 minutes">
+          <button class="btn primary" type="submit" id="send-btn">Send</button>
+        </form>
+      </div>
+
+      <aside class="side">
+        <div class="card">
+          <h3>Cart</h3>
+          <div id="cart"></div>
+        </div>
+        <div class="card">
+          <h3>Orders</h3>
+          <div id="orders"></div>
+        </div>
+      </aside>
+    </main>
+  </section>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -34,6 +34,16 @@ def add_item(body: AddItemIn, user: User = Depends(current_user), db: Session = 
     return cart.add_to_cart(db, user, body.dish_id, body.quantity, body.mode, body.replace_cart)
 
 
+class QuantityIn(BaseModel):
+    quantity: int = Field(ge=0, le=20)
+
+
+@router.patch("/cart/items/{dish_id}")
+def update_item(dish_id: str, body: QuantityIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Change the quantity of a dish already in the cart (0 removes it)."""
+    return cart.update_quantity(db, user, dish_id, body.quantity)
+
+
 @router.delete("/cart/items/{dish_id}")
 def remove_item(dish_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return cart.add_to_cart(db, user, dish_id, 0, mode="set")

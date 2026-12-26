@@ -127,3 +127,13 @@ def test_lifecycle_from_elapsed_time():
     o.placed_at = t0
     at = lambda m: order_status(o, t0 + timedelta(minutes=m))[0]
     assert [at(0), at(1.5), at(5), at(13), at(28)] == ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+
+
+def test_update_quantity_down_and_to_zero(client, make_user):
+    h = make_user(diet="nonveg")
+    client.post("/api/cart/items", headers=h, json={"dish_id": "D0001", "quantity": 2})
+    r = client.patch("/api/cart/items/D0001", headers=h, json={"quantity": 1})  # 2 -> 1
+    assert r.json()["items"][0]["quantity"] == 1
+    assert client.patch("/api/cart/items/D0001", headers=h, json={"quantity": 0}).json()["items"] == []
+    r = client.patch("/api/cart/items/D0005", headers=h, json={"quantity": 1})  # not in cart
+    assert r.status_code == 404 and r.json()["error"] == "NOT_IN_CART"

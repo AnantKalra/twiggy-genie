@@ -85,6 +85,13 @@ def add_to_cart(db: Session, user: User, dish_id: str, quantity: int = 1,
     return view_cart(db, user)
 
 
+def update_quantity(db: Session, user: User, dish_id: str, quantity: int) -> dict:
+    """Set the exact quantity of a dish that is already in the cart (0 removes it)."""
+    if not any(i.dish_id == dish_id.strip().upper() for i in _items(db, user)):
+        raise NotFound("NOT_IN_CART", f"Dish '{dish_id}' is not in the cart. Use view_cart to see what is.")
+    return add_to_cart(db, user, dish_id, quantity, mode="set")
+
+
 def clear_cart(db: Session, user: User) -> dict:
     for i in _items(db, user):
         db.delete(i)

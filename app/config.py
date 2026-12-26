@@ -26,5 +26,27 @@ class Settings(BaseSettings):
     travel_base_minutes: float = 3.0
     travel_minutes_per_km: float = 2.0    # about 30 km/h in city traffic
 
+    # LLM for Genie (any OpenAI-compatible endpoint: Gemini, Groq, OpenRouter...)
+    gemini_api_key: str = ""
+    llm_api_key: str = ""                 # overrides gemini_api_key if set
+    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    llm_model: str = "gemini-2.5-flash"
+    # Reference paid-tier prices (USD per 1M tokens) used to report eval cost honestly.
+    llm_price_in_per_m: float = 0.30
+    llm_price_out_per_m: float = 2.50
+    max_agent_steps: int = 8              # max LLM<->tool rounds per user message
+
+    # Where Genie reaches our own MCP server. Render sets PORT; locally uvicorn uses 8000.
+    port: int = 8000
+    self_url: str = ""
+
+    @property
+    def mcp_url(self) -> str:
+        return (self.self_url or f"http://127.0.0.1:{self.port}").rstrip("/") + "/mcp"
+
+    @property
+    def api_key(self) -> str:
+        return self.llm_api_key or self.gemini_api_key
+
 
 settings = Settings()
