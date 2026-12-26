@@ -19,7 +19,7 @@ import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
-from openai import AsyncOpenAI
+from openai import APIStatusError, APITimeoutError, AsyncOpenAI
 
 from app.agent import mcp_bridge
 from app.config import settings
@@ -85,10 +85,16 @@ def reset_conversation(user_id: int) -> None:
     _conversations.pop(user_id, None)
 
 
+# Fields the LLM never needs. Dropping them keeps each turn small (free-tier token limits)
+# and removes restaurant-written free text (description_untrusted) so injections never reach it.
+_DROP = {"description_untrusted", "city", "price_band", "open_hours", "lifecycle", "jain_friendly",
+         "prep_minutes", "placed_at", "distance_km", "line_total", "next_step", "expires_in_minutes"}
+
+
 def _strip_untrusted(data):
-    """Remove restaurant-written free text before it reaches the LLM."""
+    """Remove restaurant-written text and fields the LLM doesn't need."""
     if isinstance(data, dict):
-        return {k: _strip_untrusted(v) for k, v in data.items() if k != "description_untrusted"}
+        return {k: _strip_untrusted(v) for k, v in data.items() if k not in _DROP and v not in (None, [], "")}
     if isinstance(data, list):
         return [_strip_untrusted(v) for v in data]
     return data
@@ -122,7 +128,8 @@ async def run_turn(user: User, token: str, user_text: str) -> AsyncIterator[dict
     conv = get_conversation(user.id)
     conv.turn += 1
     conv.messages.append({"role": "user", "content": user_text})
-    llm = AsyncOpenAI(api_key=settings.api_key or "missing", base_url=settings.llm_base_url)
+    llm = AsyncOpenAI(api_key=settings.api_key or "missing", base_url=settings.llm_base_url,
+                      timeout=settings.llm_timeout_seconds, max_retries=1)
     stats = {"tool_calls": 0, "llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0}
     started = time.perf_counter()
 
@@ -130,16 +137,12 @@ async def run_turn(user: User, token: str, user_text: str) -> AsyncIterator[dict
         tools = mcp_bridge.to_llm_tools((await client.list_tools()).tools)
         for _ in range(settings.max_agent_steps):
             stats["llm_calls"] += 1
-            stream = await llm.chat.completions.create(
-                model=settings.llm_model, temperature=0.2, tools=tools, stream=True,
-                stream_options={"include_usage": True},
-                messages=[{"role": "system", "content": system_prompt(user)}, *conv.messages],
-            )
-            text, calls = "", {}
+            stream = await _complete(llm, tools, [{"role": "system", "content": system_prompt(user)},
+                                                  *conv.messages])
+            text, calls, usage = "", {}, None
             async for chunk in stream:
-                if chunk.usage:
-                    stats["prompt_tokens"] += chunk.usage.prompt_tokens or 0
-                    stats["completion_tokens"] += chunk.usage.completion_tokens or 0
+                if chunk.usage:      # some providers repeat a running total on every chunk: keep the last
+                    usage = chunk.usage
                 if not chunk.choices:
                     continue
                 delta = chunk.choices[0].delta
@@ -148,12 +151,19 @@ async def run_turn(user: User, token: str, user_text: str) -> AsyncIterator[dict
                     yield {"type": "text", "delta": delta.content}
                 for tc in delta.tool_calls or []:
                     slot = calls.setdefault(tc.index if tc.index is not None else len(calls),
-                                            {"id": "", "name": "", "args": ""})
+                                            {"id": "", "name": "", "args": "", "extra": None})
                     slot["id"] = tc.id or slot["id"]
+                    # Gemini 3 sends a "thought signature" that must be echoed back with the call.
+                    extra = getattr(tc, "extra_content", None) or (tc.model_extra or {}).get("extra_content")
+                    slot["extra"] = extra or slot["extra"]
                     if tc.function and tc.function.name:
                         slot["name"] = tc.function.name
                     if tc.function and tc.function.arguments:
                         slot["args"] += tc.function.arguments
+
+            if usage:
+                stats["prompt_tokens"] += usage.prompt_tokens or 0
+                stats["completion_tokens"] += usage.completion_tokens or 0
 
             if not calls:  # plain answer: the turn is over
                 conv.messages.append({"role": "assistant", "content": text})
@@ -161,7 +171,8 @@ async def run_turn(user: User, token: str, user_text: str) -> AsyncIterator[dict
 
             calls = [c | {"id": c["id"] or f"call_{i}"} for i, c in sorted(calls.items())]
             conv.messages.append({"role": "assistant", "content": text or None, "tool_calls": [
-                {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["args"] or "{}"}}
+                {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["args"] or "{}"},
+                 **({"extra_content": c["extra"]} if c["extra"] else {})}
                 for c in calls]})
 
             for c in calls:
@@ -194,7 +205,7 @@ async def run_turn(user: User, token: str, user_text: str) -> AsyncIterator[dict
                         yield {"type": "cart", "cart": {"items": [], "subtotal": 0, "item_count": 0,
                                                         "restaurant": None}}
 
-                content = json.dumps(_strip_untrusted(data), ensure_ascii=False) if ok else f"ERROR: {data}"
+                content = json.dumps(_strip_untrusted(data), ensure_ascii=False, separators=(",", ":")) if ok else f"ERROR: {data}"
                 conv.messages.append({"role": "tool", "tool_call_id": c["id"], "content": content[:12000]})
         else:
             msg = "Sorry, that took too many steps. Could you rephrase?"
@@ -205,6 +216,20 @@ async def run_turn(user: User, token: str, user_text: str) -> AsyncIterator[dict
     stats["cost_usd"] = round(stats["prompt_tokens"] / 1e6 * settings.llm_price_in_per_m
                               + stats["completion_tokens"] / 1e6 * settings.llm_price_out_per_m, 6)
     yield {"type": "done", "stats": stats}
+
+
+async def _complete(llm: AsyncOpenAI, tools: list[dict], messages: list[dict]):
+    """Start a streamed completion; if the main model is unavailable, try the fallback model."""
+    models = [m for m in (settings.llm_model, settings.llm_fallback_model) if m]
+    for i, model in enumerate(models):
+        try:
+            return await llm.chat.completions.create(
+                model=model, temperature=0.2, tools=tools, stream=True,
+                stream_options={"include_usage": True}, messages=messages)
+        except (APIStatusError, APITimeoutError) as e:
+            retryable = isinstance(e, APITimeoutError) or e.status_code in (404, 429, 500, 502, 503, 504)
+            if not retryable or i == len(models) - 1:
+                raise
 
 
 def _summary(name: str, ok: bool, data) -> str:

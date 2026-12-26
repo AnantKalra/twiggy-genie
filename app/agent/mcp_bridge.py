@@ -42,7 +42,7 @@ def simplify_schema(s: dict) -> dict:
 
 def to_llm_tools(mcp_tools) -> list[dict]:
     """MCP tool list -> OpenAI-style tool definitions (name, description, JSON-schema params)."""
-    return [{
+    return [{  # (tool descriptions are kept: they tell the LLM when to use each tool)
         "type": "function",
         "function": {"name": t.name, "description": t.description or "",
                      "parameters": simplify_schema(t.input_schema or {"type": "object", "properties": {}})},

@@ -30,10 +30,12 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     llm_api_key: str = ""                 # overrides gemini_api_key if set
     llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
-    llm_model: str = "gemini-2.5-flash"
+    llm_model: str = "gemini-3.1-flash-lite"
+    llm_fallback_model: str = "gemini-flash-lite-latest"   # used if the main model is down/overloaded
+    llm_timeout_seconds: float = 40.0
     # Reference paid-tier prices (USD per 1M tokens) used to report eval cost honestly.
-    llm_price_in_per_m: float = 0.30
-    llm_price_out_per_m: float = 2.50
+    llm_price_in_per_m: float = 0.10
+    llm_price_out_per_m: float = 0.40
     max_agent_steps: int = 8              # max LLM<->tool rounds per user message
 
     # Where Genie reaches our own MCP server. Render sets PORT; locally uvicorn uses 8000.
