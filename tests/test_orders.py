@@ -137,3 +137,20 @@ def test_update_quantity_down_and_to_zero(client, make_user):
     assert client.patch("/api/cart/items/D0001", headers=h, json={"quantity": 0}).json()["items"] == []
     r = client.patch("/api/cart/items/D0005", headers=h, json={"quantity": 1})  # not in cart
     assert r.status_code == 404 and r.json()["error"] == "NOT_IN_CART"
+
+
+def test_order_history_and_usual(client, make_user):
+    from app.db import SessionLocal
+    from app.auth import user_from_token
+    from app.services.orders import order_history
+    h = make_user(diet="nonveg", budget=5000)
+    for _ in range(2):
+        client.post("/api/cart/items", headers=h, json={"dish_id": "D0001"})
+        cid = client.post("/api/orders/preview", headers=h).json()["confirmation_id"]
+        client.post("/api/orders", headers=h, json={"confirmation_id": cid})
+    with SessionLocal() as db:
+        user = user_from_token(db, h["Authorization"].split()[1])
+        hist = order_history(db, user)
+    assert hist["total_orders"] == 2
+    assert hist["usual"]["restaurant_id"] == "R001" and hist["usual"]["times_ordered"] == 2
+    assert hist["usual"]["dishes"][0]["dish_id"] == "D0001"

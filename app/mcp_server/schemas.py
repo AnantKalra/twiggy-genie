@@ -102,6 +102,34 @@ class OrderItem(BaseModel):
     quantity: int
 
 
+class UsualDish(BaseModel):
+    dish_id: str
+    name: str
+    times: int
+    usual_quantity: int
+
+
+class Usual(BaseModel):
+    restaurant_id: str
+    restaurant_name: str
+    times_ordered: int
+    dishes: list[UsualDish]
+
+
+class PastOrder(BaseModel):
+    order_id: str
+    restaurant_name: str
+    total: int
+    items: list[OrderItem]
+    placed_at: str
+
+
+class HistoryOut(BaseModel):
+    total_orders: int
+    usual: Usual | None = Field(None, description="Most ordered restaurant and its top dishes; null if no orders")
+    recent_orders: list[PastOrder]
+
+
 class OrderOut(BaseModel):
     order_id: str
     status: str = Field(description="PLACED | ACCEPTED | PREPARING | OUT_FOR_DELIVERY | DELIVERED | CANCELLED")

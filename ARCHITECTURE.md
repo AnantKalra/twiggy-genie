@@ -27,7 +27,7 @@ functions, so no client can get around a guardrail. Genie doesn't call services 
 | Data | `app/models.py`, `app/db.py`, `scripts/seed.py` | Tables; dataset seeded on startup with ids kept (R001, D0001) |
 | Rules | `app/services/*.py` | Search/ETA, diet + allergen checks, cart, preview/confirm/place, lifecycle |
 | REST | `app/api/*.py` | Thin HTTP wrappers; `ServiceError` → JSON `{"error", "message"}` |
-| MCP | `app/mcp_server/` | 11 typed tools (8 required + `update_cart_item`, `remove_from_cart`, `clear_cart`) |
+| MCP | `app/mcp_server/` | 12 typed tools (8 required + `update_cart_item`, `remove_from_cart`, `clear_cart`, `get_order_history`) |
 | Agent | `app/agent/genie.py`, `mcp_bridge.py` | LLM tool loop, code-level order gate, streaming events |
 | UI | `web/` | Plain HTML/JS: chat, tool-call trace, live cart, order tracking |
 | Evals | `evals/run_evals.py` | Runs the sample intents end to end and scores them |
@@ -90,6 +90,13 @@ The system prompt carries the trusted profile and a short policy:
   ("something nice"), or the request refers to something that doesn't exist ("make it two" with an empty cart).
 - **Act** otherwise: turn the request into search filters (`max_price`, `min_spice`, `max_eta_minutes`, ...),
   show at most 3 options, edit the cart with dedicated tools, then preview and ask "yes/no".
+
+The prompt also gets two pieces of context each turn:
+- **Preference memory (G2):** Genie calls `get_order_history` through MCP at the start of the turn and puts the
+  user's *usual* (most ordered restaurant + dishes) in the prompt. That's how it supports "the usual" and offers
+  "your usual from X?" on vague requests. Re-adding goes through `add_to_cart`, so guardrails still apply if the
+  profile changed.
+- **Time of day:** current IST time and meal period, so suggestions fit (breakfast vs dinner vs late night).
 
 The loop (`run_turn`) streams the LLM's text, runs requested tools on `/mcp`, and repeats (max 8 rounds). Each
 turn ends with stats: tool calls, tokens, latency and estimated cost. Conversation state (messages + last preview)

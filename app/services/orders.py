@@ -189,6 +189,33 @@ def cancel_order(db: Session, user: User, order_id: str) -> dict:
     return order_out(o)
 
 
+def order_history(db: Session, user: User, limit: int = 5) -> dict:
+    """Past orders plus the user's "usual" (most ordered restaurant and dishes), for preference memory."""
+    rows = list(db.scalars(select(Order).where(Order.user_id == user.id, Order.cancelled_at.is_(None))
+                           .order_by(Order.placed_at.desc())))
+    by_restaurant: dict[str, dict] = {}
+    for o in rows:
+        r = by_restaurant.setdefault(o.restaurant_id, {"restaurant_id": o.restaurant_id,
+                                                       "name": o.restaurant.name, "times": 0, "dishes": {}})
+        r["times"] += 1
+        for i in o.items:
+            d = r["dishes"].setdefault(i["dish_id"], {"dish_id": i["dish_id"], "name": i["name"], "times": 0,
+                                                      "usual_quantity": i["quantity"]})
+            d["times"] += 1
+    usual = None
+    if by_restaurant:
+        top = max(by_restaurant.values(), key=lambda r: r["times"])
+        dishes = sorted(top["dishes"].values(), key=lambda d: -d["times"])[:3]
+        usual = {"restaurant_id": top["restaurant_id"], "restaurant_name": top["name"],
+                 "times_ordered": top["times"], "dishes": dishes}
+    return {
+        "total_orders": len(rows),
+        "usual": usual,
+        "recent_orders": [{"order_id": o.id, "restaurant_name": o.restaurant.name, "total": o.total,
+                           "items": o.items, "placed_at": _utc(o.placed_at).isoformat()} for o in rows[:limit]],
+    }
+
+
 def list_orders(db: Session, user: User, limit: int = 10) -> list[dict]:
     rows = db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.placed_at.desc()).limit(limit))
     return [order_out(o) for o in rows]

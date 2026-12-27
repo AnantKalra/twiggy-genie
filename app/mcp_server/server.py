@@ -159,6 +159,15 @@ def track_order(
     return out.OrderOut(**_run(ctx, orders.track_order, order_id))
 
 
+@mcp.tool(description="The user's past orders and their 'usual' (most ordered restaurant and dishes). Use it for "
+                      "'the usual', 'same as last time', or to suggest a favourite. Dish safety is re-checked on add.")
+def get_order_history(
+    ctx: Context,
+    limit: Annotated[int, Field(description="How many recent orders to return", ge=1, le=20)] = 5,
+) -> out.HistoryOut:
+    return out.HistoryOut(**_run(ctx, orders.order_history, limit))
+
+
 @mcp.tool(description="Cancel an order. Allowed until it is OUT_FOR_DELIVERY.")
 def cancel_order(
     ctx: Context,

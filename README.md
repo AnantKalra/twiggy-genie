@@ -43,6 +43,7 @@ city centre.
 | `place_order` | Requires that `confirmation_id`. Fails if it's missing, invented, used, expired, or the cart changed. Above ₹2,000 or over budget also needs `acknowledge_high_value` / `acknowledge_over_budget`. |
 | `track_order` | Live status and minutes remaining (latest order if no id). |
 | `cancel_order` | Allowed until OUT_FOR_DELIVERY. |
+| `get_order_history` | Past orders and the user's **usual** (most ordered restaurant and dishes), for "the usual" and "your usual from X?". |
 | `update_cart_item`, `remove_from_cart`, `clear_cart` | Extra tools so "make it one" or "swap the paneer" are unambiguous for any assistant. |
 
 Errors come back as tool errors with a code and a next step, e.g.
@@ -82,6 +83,18 @@ official MCP client.
   the LLM sees tool results. The delivery address always comes from the profile, so no tool can change it.
 
 Details and reasoning: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Good-to-haves and bonus
+
+- **G1 streaming + tool trace:** replies stream token by token over SSE, and every tool call and result shows inline.
+- **G2 preference memory:** at the start of each turn Genie calls `get_order_history` (through MCP) and knows
+  the user's usual. "the usual please" rebuilds the usual cart and previews it. A vague "I'm hungry" gets
+  *"Would you like your usual from Sweet Corner 85, or something else?"* Dish safety is still re-checked on add.
+- **G3 live tracking:** the order panel refreshes status and minutes left every 10 s while an order is active
+  (polling, not push).
+- **Bonus: Hinglish.** "kuch spicy chahiye 300 ke andar" → `search_restaurants(min_spice=4, max_price=300)`.
+- **Bonus: time of day.** Genie knows the current IST time and meal (breakfast, lunch, evening snack, dinner,
+  late night) and prefers fitting suggestions. Closed restaurants are already hidden by `open_hours`.
 
 ## Evals
 
@@ -132,7 +145,7 @@ uv sync
 cp .env.example .env            # set GEMINI_API_KEY (DATABASE_URL optional; defaults to SQLite)
 uv run uvicorn app.main:app --reload
 # Genie: http://127.0.0.1:8000/   API docs: http://127.0.0.1:8000/docs   MCP: http://127.0.0.1:8000/mcp
-uv run python -m pytest -q      # 45 tests: rules, API, cart/orders, confirmation flow, Genie gate
+uv run python -m pytest -q      # 47 tests: rules, API, cart/orders, confirmation flow, Genie gate
 ```
 
 Docker: `docker build -t twiggy-genie . && docker run -p 7860:7860 --env-file .env twiggy-genie`
@@ -155,5 +168,5 @@ plain HTML/JS · Vercel · uv · pytest.
 
 ## What I'd do next
 
-Real geocoding for addresses, live order updates pushed over SSE instead of polling, preference memory
-("your usual from Meghana's?"), Hinglish voice ordering, and group orders through a shared cart link.
+Real geocoding for addresses, live order updates pushed over SSE instead of polling, voice ordering, group
+orders through a shared cart link, and weather-aware suggestions.

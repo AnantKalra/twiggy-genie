@@ -50,3 +50,16 @@ def test_schema_simplified_for_gemini():
         "n": {"type": "integer", "minimum": 1, "exclusiveMaximum": 9}}}
     assert simplify_schema(s) == {"type": "object", "properties": {
         "q": {"type": "string"}, "n": {"type": "integer", "minimum": 1}}}
+
+
+def test_meal_time_and_usual_summary():
+    from datetime import datetime
+    from app.agent.genie import meal_time, usual_summary
+    from app.services.geo import IST
+    assert meal_time(datetime(2026, 12, 27, 8, 0, tzinfo=IST)) == "breakfast time"
+    assert meal_time(datetime(2026, 12, 27, 20, 0, tzinfo=IST)) == "dinner time"
+    assert meal_time(datetime(2026, 12, 27, 1, 0, tzinfo=IST)).startswith("late night")
+    assert usual_summary(None).startswith("none")
+    hist = {"usual": {"restaurant_id": "R085", "restaurant_name": "Sweet Corner 85", "times_ordered": 2,
+                      "dishes": [{"dish_id": "D2114", "name": "Masala Dosa", "times": 2, "usual_quantity": 1}]}}
+    assert "Sweet Corner 85" in usual_summary(hist) and "D2114" in usual_summary(hist)
