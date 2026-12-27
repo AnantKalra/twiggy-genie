@@ -107,6 +107,17 @@ class Confirmation(Base):
     used: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class ChatState(Base):
+    """Genie's conversation with one user (messages + last preview), kept in the DB so it survives
+    restarts and serverless instances that don't share memory."""
+
+    __tablename__ = "chat_states"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class Order(Base):
     __tablename__ = "orders"
 

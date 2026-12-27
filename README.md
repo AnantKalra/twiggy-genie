@@ -1,13 +1,3 @@
----
-title: Twiggy Genie
-emoji: 🧞
-colorFrom: yellow
-colorTo: red
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # Twiggy Genie
 
 Order food from any AI assistant, over MCP. Built for India AI Open 2026, Round 2 (AI Engineer · Build).

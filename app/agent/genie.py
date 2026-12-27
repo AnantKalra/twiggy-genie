@@ -17,13 +17,14 @@ import json
 import re
 import time
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 from openai import APIStatusError, APITimeoutError, AsyncOpenAI
 
 from app.agent import mcp_bridge
 from app.config import settings
-from app.models import User
+from app.db import SessionLocal
+from app.models import ChatState, User
 
 YES = re.compile(r"^\s*(yes|yeah|yep|yup|y|ok|okay|sure|confirm(ed)?|go ahead|place( it| the order)?|"
                  r"do it|haan|haan ji|ha|han|theek hai|thik hai|kar do|order (it|kar do))\b[\s.!]*",
@@ -74,15 +75,34 @@ class Conversation:
     turn: int = 0
 
 
-_conversations: dict[int, Conversation] = {}   # user_id -> Conversation (in memory)
+MAX_HISTORY = 40   # messages kept per conversation
 
 
 def get_conversation(user_id: int) -> Conversation:
-    return _conversations.setdefault(user_id, Conversation())
+    """Load the user's conversation from the DB (serverless instances don't share memory)."""
+    with SessionLocal() as db:
+        row = db.get(ChatState, user_id)
+        return Conversation(**row.data) if row and row.data else Conversation()
+
+
+def save_conversation(user_id: int, conv: Conversation) -> None:
+    msgs = conv.messages[-MAX_HISTORY:]
+    while msgs and msgs[0]["role"] != "user":   # never start history with a dangling tool result
+        msgs.pop(0)
+    conv.messages = msgs
+    with SessionLocal() as db:
+        row = db.get(ChatState, user_id) or ChatState(user_id=user_id)
+        row.data = asdict(conv)
+        db.merge(row)
+        db.commit()
 
 
 def reset_conversation(user_id: int) -> None:
-    _conversations.pop(user_id, None)
+    with SessionLocal() as db:
+        row = db.get(ChatState, user_id)
+        if row:
+            db.delete(row)
+            db.commit()
 
 
 # Fields the LLM never needs. Dropping them keeps each turn small (free-tier token limits)
@@ -212,6 +232,7 @@ async def run_turn(user: User, token: str, user_text: str) -> AsyncIterator[dict
             conv.messages.append({"role": "assistant", "content": msg})
             yield {"type": "text", "delta": msg}
 
+    save_conversation(user.id, conv)
     stats["latency_s"] = round(time.perf_counter() - started, 2)
     stats["cost_usd"] = round(stats["prompt_tokens"] / 1e6 * settings.llm_price_in_per_m
                               + stats["completion_tokens"] / 1e6 * settings.llm_price_out_per_m, 6)

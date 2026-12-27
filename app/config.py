@@ -40,11 +40,14 @@ class Settings(BaseSettings):
 
     # Where Genie reaches our own MCP server. Render sets PORT; locally uvicorn uses 8000.
     port: int = 8000
-    self_url: str = ""
+    self_url: str = ""                          # set explicitly on serverless hosts, e.g. https://x.vercel.app
+    vercel_project_production_url: str = ""     # Vercel system env var (no https:// prefix)
 
     @property
     def mcp_url(self) -> str:
-        return (self.self_url or f"http://127.0.0.1:{self.port}").rstrip("/") + "/mcp"
+        base = self.self_url or (f"https://{self.vercel_project_production_url}"
+                                 if self.vercel_project_production_url else f"http://127.0.0.1:{self.port}")
+        return base.rstrip("/") + "/mcp"
 
     @property
     def api_key(self) -> str:
