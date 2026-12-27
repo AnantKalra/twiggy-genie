@@ -17,6 +17,35 @@ One FastAPI service, three pieces:
 3. **Genie** at `/`: a chat agent that streams replies, shows every tool call, and keeps a live cart panel and
    order tracker. It talks to the **same MCP server** as an MCP client.
 
+## Test logins
+
+Log in on the live app (or use **Quick demo**, which creates a fresh user with any profile, no password needed):
+
+| Email | Password | Profile |
+|---|---|---|
+| `demo.veg@twiggy.dev` | `GenieDemo2026` | veg, **peanut allergy**, Bengaluru, budget ₹500 |
+| `demo.nonveg@twiggy.dev` | `GenieDemo2026` | non-veg, **shellfish allergy**, Mumbai, budget ₹800 |
+
+Try: "something spicy under 300 in 30 minutes" → "the first one" → "make it two" → "yes", then
+"I want prawn curry" on the shellfish account.
+
+## Feature status
+
+| Item | Status | Notes |
+|---|---|---|
+| M1 Auth and profile | ✅ Done | Sign up/login, scrypt passwords, hashed bearer tokens, per-user carts/orders |
+| M2 Commerce API | ✅ Done | Filters (cuisine, veg, price, rating, spice, ETA), menus, carts, lifecycle simulator, closed-restaurant rules |
+| M3 MCP server | ✅ Done | 8 required tools + 4 extras, typed schemas, per-user bearer auth, confirmation flow, tested with the official MCP client |
+| M4 Genie agent | ✅ Done | Multi-turn edits, one clarifying question when vague, preview + "yes" before ordering |
+| M5 Guardrails in code | ✅ Done | Allergen/diet, ₹2,000 second confirmation, confirmation id, injection stripping |
+| M6 Evals | ✅ Done | 40/40 intents run live: 38/40 pass, 0 violations |
+| G1 Streaming + tool trace | ✅ Done | SSE token streaming, inline tool calls and results |
+| G2 Preference memory | ✅ Done | `get_order_history`, "the usual", "your usual from X?" |
+| G3 Live order tracking | 🟡 Partial | Order panel polls every 10 s; not pushed over SSE/WebSocket |
+| Bonus: Hinglish | ✅ Done | Hinglish requests mapped to English tool filters |
+| Bonus: time-of-day suggestions | ✅ Done | IST meal period in the prompt; weather not used |
+| Bonus: voice, group orders | ❌ Not done | |
+
 ## Get a test token (for the automated tests)
 
 ```bash
@@ -160,6 +189,23 @@ Docker: `docker build -t twiggy-genie . && docker run -p 7860:7860 --env-file .e
 | `SELF_URL` | `http://127.0.0.1:$PORT` | Public base URL, so Genie can reach `/mcp` on serverless hosts |
 | `ENFORCE_OPEN_HOURS` | `true` | Also respect `open_hours` (IST), not only `is_open` |
 | `SIM_SPEED` | `1` | Speed up the order simulator for demos |
+
+## AI usage log
+
+I built this with **Claude Code** (Anthropic) as a pair programmer, and Gemini powers Genie at runtime.
+
+| Area | How AI helped | What I decided or checked myself |
+|---|---|---|
+| Planning | Summarised the brief and dataset; spotted the 8 injected descriptions, 9 closed restaurants and intent traps | Chose the stack (FastAPI, plain HTML, own agent loop instead of a framework) and the order of work by points |
+| Backend code | Generated models, services, routes and tests from my structure | Reviewed every file; asked for changes (strict tokens, clear `UNKNOWN_CITY` error instead of empty results, an `update_cart_item` tool for 2 → 1) |
+| MCP server | Read the installed MCP SDK v2 source (FastMCP was renamed MCPServer) to use its real API | Verified with the official MCP client: traps blocked, 401 without a token |
+| Genie agent | Wrote the loop, the order gate and the prompt | Tested real conversations; the gate rules (preview in an earlier turn + explicit yes) are in code by design |
+| Debugging | Diagnosed: retired Gemini model (404), Gemini 3 `thought_signature` (400), token over-counting, Windows Smart App Control blocking DLLs, rate limits (429) | Confirmed each fix by re-running tests and conversations |
+| Deployment | Compared hosts; wrote the Dockerfile and Vercel config; moved chat state to the DB for serverless | Render and Hugging Face Docker needed a card or a paid plan, so I chose Vercel + Neon and set up accounts and secrets |
+| Evals and docs | Wrote the eval runner and drafted the README/ARCHITECTURE | Ran the eval on the live app and reported the 2 failures honestly |
+
+Where I did **not** rely on AI: safety. Guardrails are deterministic code paths covered by tests, so they hold even
+when the model is wrong or tricked.
 
 ## Stack
 

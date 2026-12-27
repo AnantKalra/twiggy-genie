@@ -113,6 +113,24 @@ OUT_FOR_DELIVERY after the max prep time → DELIVERED after travel). There's no
 correct across restarts and serverless cold starts. `SIM_SPEED` speeds it up for demos. Cancelling is allowed
 until OUT_FOR_DELIVERY.
 
+## Trade-offs
+
+| Decision | Chosen | Alternative | Why |
+|---|---|---|---|
+| Agent framework | Own ~200-line loop | LangGraph / Agents SDK | Every step is visible and explainable; the code-level order gate is easy to insert |
+| Frontend | Plain HTML/JS served by FastAPI | Next.js/React | One deployable, no build step; enough for chat + trace + cart |
+| One service | API + MCP + Genie in one FastAPI app | Separate services | Simpler deploy; Genie still uses MCP over HTTP like an external client |
+| MCP transport | Stateless Streamable HTTP, JSON responses | Stateful sessions | Works on serverless; any instance can serve any request |
+| Order status | Computed from elapsed time | Background worker / queue | No worker to run on serverless; survives restarts; `SIM_SPEED` for demos |
+| Guardrails | Server + agent code, prompt as backup | Prompt-only | A prompt can be ignored or injected; code can't |
+| Injection defence | Strip restaurant text before the LLM | Ask the model to ignore it | The model never sees the instruction at all |
+| Database | SQLite locally/tests, Neon Postgres live | One DB everywhere | Zero setup for dev and tests; same SQLAlchemy code |
+| Hosting | Vercel + Neon (Singapore) | Render, Hugging Face | Render required a card; HF Docker Spaces are paid; Vercel Hobby is free with no card |
+| LLM | Gemini Flash Lite + fallback model | Larger models | Fast (~1-2 s per call) and free; fallback + backoff for overload and rate limits |
+
+Known limits: Genie's free-tier LLM quota (about 15 requests/min, 500/day per model) can throttle heavy use; the
+MCP server itself uses no LLM. Distances are straight-line, not road routes.
+
 ## Deployment
 
 Vercel (Python runtime, region `sin1`) + Neon Postgres (Singapore). Tables are created and the dataset is seeded
